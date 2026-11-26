@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Test animaciones</title>
+<style>body{margin:0;background:#0e0e0e;color:#eee;font:14px sans-serif}#v{width:100vw;height:80vh;position:relative}.viewer3d{width:100%;height:100%;display:block}select{font-size:16px;margin:8px}</style>
+</head><body>
+<select id="s"></select><input id="p" type="range" min="0" max="1" step="0.01" value="-1" style="width:200px"><div id="v"></div>
+<script type="module">
+import { mountViewer, freeze, setView } from '../js/viewer3d.js';
+window.freeze = freeze; window.setView = setView;
+const names = ['pulldown','pulldown_narrow','row','row_wide','pullover','reverse_fly','pec_deck','lateral','lateral_db','curl','hammer','curl_incline','preacher','bench','incline_press','incline_press_bar','skullcrusher','overhead_ext','shoulder_press','wrist_curl','wrist_curl_rev','grip'];
+const s = document.getElementById('s');
+s.innerHTML = names.map(n => `<option>${n}</option>`).join('');
+const go = () => mountViewer(document.getElementById('v'), s.value);
+s.onchange = go; window.showAnim = (n) => { s.value = n; go(); };
+go();
+</script></body></html>

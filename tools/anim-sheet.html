@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Hoja de animaciones</title>
+<style>body{margin:0;background:#0e0e0e}canvas{display:block;width:100%}</style></head><body>
+<canvas id="c"></canvas>
+<script type="module">
+import { drawStill } from '../js/viewer3d.js';
+const q = new URLSearchParams(location.search);
+const names = (q.get('n') || 'pulldown,pulldown_narrow,row,row_wide,pullover,reverse_fly').split(',');
+const W = 260, H = 220, cols = 4;
+const c = document.getElementById('c');
+c.width = W * cols; c.height = H * Math.ceil(names.length * 2 / cols);
+const ctx = c.getContext('2d');
+ctx.fillStyle = '#151515'; ctx.fillRect(0, 0, c.width, c.height);
+ctx.font = '14px sans-serif';
+let k = 0;
+for (const n of names) for (const p of [0, 1]) {
+  const x = (k % cols) * W, y = Math.floor(k / cols) * H;
+  drawStill(ctx, x, y, W, H, n, p);
+  ctx.fillStyle = '#fff'; ctx.fillText(`${n} p=${p}`, x + 6, y + 16);
+  ctx.strokeStyle = '#333'; ctx.strokeRect(x, y, W, H);
+  k++;
+}
+</script></body></html>
