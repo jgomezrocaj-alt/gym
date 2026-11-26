@@ -1,7 +1,8 @@
 import { EXERCISES, DAYS, DAY_NAMES, BLOCK_WEEKS, buildSteps, dayExercises } from './routine.js';
 import { db } from './db.js';
+import { schedulePush, cancelPush, ensurePush, pushStatus, clearRestNotifications, isStandalone } from './push.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 const $app = document.getElementById('app');
 const state = { view: 'home', sess: null, exIdx: 0, focus: null, histId: null, pickDay: false };
@@ -25,7 +26,8 @@ const longDate = (d) => { const s = d.toLocaleDateString('es-ES', { weekday: 'lo
 const shortDate = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}`;
 const ARROW = '<svg class="arr" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
 
-function toast(msg, ms = 2600) {
+function hideToast() { document.getElementById('toast')?.classList.remove('show'); }
+function toast(msg, ms = 2200) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
   t.textContent = msg;
@@ -135,17 +137,33 @@ function unlockAudio() {
   } catch (_) { /* sin audio */ }
 }
 function beep() {
+  haptic(); setTimeout(haptic, 180); setTimeout(haptic, 360);
+  if (navigator.vibrate) navigator.vibrate([150, 90, 150, 90, 250]);
   if (!audioCtx) return;
-  const t0 = audioCtx.currentTime;
-  [0, 0.2, 0.4].forEach((dt, i) => {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const t0 = audioCtx.currentTime + 0.02;
+  // dos tandas de tres pitidos, bien audibles en el gimnasio
+  [0, 0.18, 0.36, 0.8, 0.98, 1.16].forEach((dt, i) => {
     const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
-    o.type = 'triangle'; o.frequency.value = i === 2 ? 1175 : 880;
+    o.type = 'square'; o.frequency.value = i % 3 === 2 ? 1319 : 988;
     g.gain.setValueAtTime(0.0001, t0 + dt);
-    g.gain.exponentialRampToValueAtTime(0.4, t0 + dt + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.17);
-    o.connect(g).connect(audioCtx.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.2);
+    g.gain.exponentialRampToValueAtTime(0.5, t0 + dt + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.14);
+    o.connect(g).connect(audioCtx.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.16);
   });
-  if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+}
+// iOS no tiene navigator.vibrate; pulsar un interruptor nativo produce un toque háptico (iOS 18+).
+let hapticEl = null;
+function haptic() {
+  try {
+    if (!hapticEl) {
+      hapticEl = document.createElement('label');
+      hapticEl.style.cssText = 'position:fixed;left:-100px;top:0;opacity:0;pointer-events:none';
+      hapticEl.innerHTML = '<input type="checkbox" switch>';
+      document.body.appendChild(hapticEl);
+    }
+    hapticEl.click();
+  } catch (_) { /* */ }
 }
 
 let wakeLock = null;
@@ -163,10 +181,12 @@ let timerTick = null;
 const getTimer = () => { try { return JSON.parse(localStorage.getItem('timer')); } catch (_) { return null; } };
 function startTimer(seconds, next) {
   if (!seconds) return;
-  localStorage.setItem('timer', JSON.stringify({ end: Date.now() + seconds * 1000, total: seconds, next }));
+  const end = Date.now() + seconds * 1000;
+  localStorage.setItem('timer', JSON.stringify({ end, total: seconds, next }));
+  schedulePush(end, next);
   renderTimer();
 }
-function stopTimer() { localStorage.removeItem('timer'); renderTimer(); }
+function stopTimer() { if (getTimer()) cancelPush(); localStorage.removeItem('timer'); renderTimer(); }
 function renderTimer() {
   let el = document.getElementById('timer');
   const t = getTimer();
@@ -190,6 +210,9 @@ function renderTimer() {
     el.querySelector('.tm-num').textContent = fmtClock(left);
     el.querySelector('.tm-bar i').style.transform = `scaleX(${1 - left / cur.total})`;
     el.classList.toggle('last', left <= 5);
+    if (cur.end - Date.now() < 1500 && !cur.local && document.visibilityState === 'visible') {
+      cur.local = true; localStorage.setItem('timer', JSON.stringify(cur)); cancelPush();
+    }
     if (left <= 0) {
       clearInterval(timerTick); timerTick = null;
       localStorage.removeItem('timer');
@@ -509,6 +532,17 @@ function viewHistDetail() {
   </main>`;
 }
 
+function pushBlock() {
+  const st = pushStatus();
+  if (st === 'off') return '<p class="mute">Con la app abierta, al acabar el descanso suena y vibra. Los avisos con la pantalla bloqueada aún no están activados.</p>';
+  if (st === 'install') return '<p class="mute">Para recibir avisos con la pantalla bloqueada, abre la app desde el icono de la pantalla de inicio.</p>';
+  if (st === 'unsupported') return '<p class="mute">Este iPhone no admite avisos de apps web (hace falta iOS 16.4 o posterior).</p>';
+  if (st === 'granted') return '<p class="mute">Activados: al acabar cada descanso te llega una notificación aunque tengas el móvil bloqueado o estés en otra app (necesita internet).</p>';
+  if (st === 'denied') return '<p class="mute">Los bloqueaste. Actívalos en Ajustes del iPhone → Notificaciones → Gym.</p>';
+  return `<p class="mute">Recibe una notificación al acabar cada descanso aunque tengas el móvil bloqueado.</p>
+    <button class="big-btn line" data-action="enable-push"><span>Activar avisos</span>${ARROW}</button>`;
+}
+
 function viewSettings() {
   const bs = cache.blockStart ? parseId(cache.blockStart) : null;
   const wk = weekInfo();
@@ -521,6 +555,11 @@ function viewSettings() {
       <input id="chatUrl" type="url" inputmode="url" placeholder="https://claude.ai/chat/…" value="${h(cache.chatUrl)}">
       <button class="big-btn line" data-action="save-chat"><span>Guardar enlace</span></button>
       <p class="mute small">Al pulsar «Preguntar», el mensaje con todo el contexto se copia: en el chat mantén pulsado, Pegar y Enviar.</p>
+    </section>
+
+    <section class="block">
+      <div class="lbl">Avisos de descanso</div>
+      ${pushBlock()}
     </section>
 
     <section class="block">
@@ -544,6 +583,10 @@ function viewSettings() {
       <button class="txt-btn left" data-action="check-update">Buscar actualización</button>
     </section>
   </main>`;
+}
+
+function askPushOnce() {
+  if (pushStatus() === 'default' && isStandalone()) ensurePush(true).catch(() => {});
 }
 
 /* ---------- preguntar a Claude ---------- */
@@ -710,8 +753,8 @@ document.addEventListener('click', async (ev) => {
   if (a === 'go') {
     if (state.view === 'workout') { readFocus(); await saveNow(); }
     state.view = el.dataset.view; state.pickDay = false; render(); window.scrollTo(0, 0);
-  } else if (a === 'start') { unlockAudio(); await startDay(el.dataset.dow); }
-  else if (a === 'resume') { unlockAudio(); const s = cache.sessions.find((x) => x.id === dateId()); if (s) openWorkout(s); }
+  } else if (a === 'start') { unlockAudio(); askPushOnce(); await startDay(el.dataset.dow); }
+  else if (a === 'resume') { unlockAudio(); askPushOnce(); const s = cache.sessions.find((x) => x.id === dateId()); if (s) openWorkout(s); }
   else if (a === 'open-summary') { state.sess = cache.sessions.find((x) => x.id === dateId()); state.view = 'summary'; render(); }
   else if (a === 'reopen') { state.sess.finishedAt = null; await saveNow(); openWorkout(state.sess); }
   else if (a === 'pick-day') { state.pickDay = true; render(); }
@@ -732,7 +775,7 @@ document.addEventListener('click', async (ev) => {
   } else if (a === 'done') { await checkSet(Number(el.dataset.i)); }
   else if (a === 'undo') { const sets = state.sess.sets[curEx().ex]; sets[Number(el.dataset.i)].done = false; state.focus = { ex: curEx().ex, i: Number(el.dataset.i) }; await saveNow(); render(); }
   else if (a === 'finish') { await finish(); }
-  else if (a === 'timer-add') { const t = getTimer(); if (t) { t.end += 15000; t.total += 15; localStorage.setItem('timer', JSON.stringify(t)); renderTimer(); } }
+  else if (a === 'timer-add') { const t = getTimer(); if (t) { t.end += 15000; t.total += 15; t.local = false; localStorage.setItem('timer', JSON.stringify(t)); schedulePush(t.end, t.next); renderTimer(); } }
   else if (a === 'timer-skip') { stopTimer(); }
   else if (a === 'ask' || a === 'ask-new') {
     const q = document.getElementById('askq').value.trim();
@@ -741,10 +784,10 @@ document.addEventListener('click', async (ev) => {
     const text = buildAskText(curEx().ex, q);
     if (a === 'ask' && cache.chatUrl) {
       const ok = await copyText(text);
-      toast(ok ? 'Copiado · en el chat: mantén pulsado, Pegar, Enviar' : 'No se pudo copiar: usa «Abrir en un chat nuevo»', 4500);
+      toast(ok ? 'Copiado · pégalo en el chat' : 'No se pudo copiar: usa «Abrir en un chat nuevo»', 2000);
       openExternal(cache.chatUrl);
     } else {
-      if (a === 'ask') toast('Sin chat guardado en Ajustes: abro uno nuevo', 3000);
+      if (a === 'ask') toast('Sin chat en Ajustes: abro uno nuevo', 2000);
       openExternal('https://claude.ai/new?q=' + encodeURIComponent(text));
     }
     document.getElementById('askq').value = '';
@@ -766,6 +809,10 @@ document.addEventListener('click', async (ev) => {
     if (!confirm('El bloque empezará de nuevo en la semana 1 desde esta semana. Tus datos no se borran. ¿Seguro?')) return;
     cache.blockStart = dateId(mondayOf(new Date())); await db.set('blockStart', cache.blockStart); render();
   } else if (a === 'export') { await doExport(); }
+  else if (a === 'enable-push') {
+    try { const s = await ensurePush(true); toast(s ? 'Avisos activados' : 'Permiso no concedido'); } catch (_) { toast('No se pudieron activar'); }
+    render();
+  }
   else if (a === 'check-update') {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) { await reg.update(); toast(reg.installing || reg.waiting ? 'Actualizando…' : 'Ya tienes la última versión'); }
@@ -780,7 +827,8 @@ document.addEventListener('keydown', (ev) => {
   else if (ev.key === 'Enter' && ev.target.id === 'freps') { ev.preventDefault(); ev.target.blur(); }
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { renderTimer(); if (state.view === 'workout') keepAwake(true); }
+  hideToast();
+  if (document.visibilityState === 'visible') { renderTimer(); clearRestNotifications(); if (state.view === 'workout') keepAwake(true); }
   else if (state.view === 'workout') { readFocus(); saveNow(); }
 });
 

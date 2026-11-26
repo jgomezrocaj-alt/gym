@@ -1,3 +1,7 @@
 .claude/
 __pycache__/
 *.log
+worker/.secrets/
+worker/.wrangler/
+worker/node_modules/
+

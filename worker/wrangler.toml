@@ -1,0 +1,20 @@
+name = "gym-push"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "TIMER"
+class_name = "RestTimer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RestTimer"]
+
+[vars]
+ALLOWED_ORIGIN = "https://jgomezrocaj-alt.github.io"
+VAPID_SUB = "https://jgomezrocaj-alt.github.io/gym/"
+VAPID_PUBLIC = "BFV6_79Za8buZoV2HYOpN5JjFjjB17DO8Eg2jKluBd244gmfhBbxi-zBF7fXDLlAsEs_ho64psqPRmQEeJs8Nns"
+
+# Secreto (no está en el repositorio): VAPID_PRIVATE_JWK
+#   Get-Content .secrets/vapid-private.json | npx wrangler secret put VAPID_PRIVATE_JWK

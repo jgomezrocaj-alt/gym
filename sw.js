@@ -1,6 +1,6 @@
 // Service worker: guarda toda la app para usarla sin internet
 // y se actualiza sola cuando cambia VERSION.
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const CACHE = `gym-${VERSION}`;
 
 const ASSETS = [
@@ -12,6 +12,8 @@ const ASSETS = [
   './js/db.js',
   './js/routine.js',
   './js/viewer3d.js',
+  './js/push.js',
+  './js/config.js',
   './vendor/three.module.min.js',
   './vendor/three.core.js',
   './fonts/barlow-condensed-latin-500-normal.woff2',
@@ -50,6 +52,34 @@ self.addEventListener('activate', (event) => {
       .then((keys) => Promise.all(keys.filter((k) => k.startsWith('gym-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+// Aviso de fin de descanso: el servidor manda un push vacío a la hora exacta;
+// el texto (siguiente ejercicio) lo guarda la app en el propio móvil.
+self.addEventListener('push', (event) => {
+  event.waitUntil((async () => {
+    let label = '';
+    try {
+      const r = await (await caches.open('state-rest')).match('rest-next');
+      if (r) label = (await r.json()).label || '';
+    } catch (_) { /* */ }
+    await self.registration.showNotification('Descanso terminado', {
+      body: label ? `Siguiente: ${label}` : 'A por la siguiente serie',
+      tag: 'rest',
+      renotify: true,
+      icon: './icons/icon-192.png',
+      badge: './icons/icon-192.png',
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (all.length) return all[0].focus();
+    return self.clients.openWindow('./');
+  })());
 });
 
 self.addEventListener('message', (event) => {

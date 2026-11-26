@@ -253,5 +253,7 @@ b { font-weight: 700; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* ---------- toast ---------- */
-#toast { position: fixed; z-index: 60; left: 50%; top: calc(var(--sat) + 10px); transform: translate(-50%, -160%); background: var(--paper); color: var(--ink); font-family: var(--cond); font-weight: 800; font-size: 17px; letter-spacing: .04em; text-transform: uppercase; padding: 12px 16px; max-width: calc(100% - 32px); text-align: center; transition: transform .35s cubic-bezier(.2,.8,.2,1); }
-#toast.show { transform: translate(-50%, 0); }
+/* Aviso: abajo, sin capturar toques (los toques lo atraviesan) y por encima del botón fijo si lo hay */
+#toast { position: fixed; z-index: 60; left: 50%; bottom: calc(var(--sab) + 16px); transform: translate(-50%, 30px); opacity: 0; pointer-events: none; background: var(--paper); color: var(--ink); font-family: var(--cond); font-weight: 800; font-size: 16px; letter-spacing: .04em; text-transform: uppercase; padding: 10px 14px; width: max-content; max-width: calc(100% - 40px); text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.5); transition: transform .3s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+#toast.show { transform: translate(-50%, 0); opacity: 1; }
+body[data-view="home"] #toast, body[data-view="summary"] #toast { bottom: calc(var(--sab) + 108px); }
