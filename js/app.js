@@ -2,7 +2,7 @@ import { EXERCISES, DAYS, DAY_NAMES, BLOCK_WEEKS, buildSteps, dayExercises } fro
 import { db } from './db.js';
 import { schedulePush, cancelPush, ensurePush, pushStatus, clearRestNotifications, isStandalone } from './push.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 
 const $app = document.getElementById('app');
 const state = { view: 'home', sess: null, exIdx: 0, focus: null, histId: null, pickDay: false };

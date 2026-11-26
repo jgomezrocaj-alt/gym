@@ -21,6 +21,11 @@ Cada animación sigue los puntos de técnica de `routine.js`. Tras tocarlas:
 3. `git add -A && git commit -m "..." && git push`. GitHub Pages publica en 1–2 min.
 4. Al abrir la app en el iPhone, se actualiza sola.
 
+## Avisos de descanso (push)
+- Servidor: `worker/` (Cloudflare Worker `gym-push` + Durable Object con alarma), en https://gym-push.gymavisos.workers.dev
+- Desplegar: `cd worker; npx wrangler deploy`. La clave privada VAPID está en `worker/.secrets/` (fuera de git) y como secreto `VAPID_PRIVATE_JWK` en Cloudflare.
+- La app (`js/push.js`, `js/config.js`) pide «avísame a esta hora»; el servidor manda un push vacío y `sw.js` muestra la notificación con el siguiente ejercicio guardado en la caché `state-rest`.
+
 ## Preguntas a Claude
 El botón «Preguntar» copia un mensaje con todo el contexto del ejercicio y abre el chat guardado en Ajustes
 (o `https://claude.ai/new?q=...` si no hay chat guardado).

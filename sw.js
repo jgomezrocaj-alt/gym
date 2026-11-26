@@ -1,6 +1,6 @@
 // Service worker: guarda toda la app para usarla sin internet
 // y se actualiza sola cuando cambia VERSION.
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const CACHE = `gym-${VERSION}`;
 
 const ASSETS = [
