@@ -71,7 +71,7 @@ const b64uStr = (s) => b64u(new TextEncoder().encode(s));
 let keyP = null;
 function signingKey(env) {
   if (!keyP) {
-    const jwk = JSON.parse(env.VAPID_PRIVATE_JWK);
+    const jwk = JSON.parse(env.VAPID_PRIVATE_JWK.replace(/^﻿/, '').trim());
     keyP = crypto.subtle.importKey('jwk', { ...jwk, key_ops: ['sign'], ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   }
   return keyP;
