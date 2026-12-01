@@ -43,10 +43,21 @@ export async function ensurePush(ask = false) {
 
 async function post(path, body) {
   try {
-    await fetch(PUSH_URL.replace(/\/$/, '') + path, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true,
+    // text/plain = petición «simple»: Safari no necesita permiso previo (CORS preflight)
+    // y la envía aunque la app pase a segundo plano justo después.
+    const r = await fetch(PUSH_URL.replace(/\/$/, '') + path, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), keepalive: true,
     });
-  } catch (_) { /* sin conexión: la app avisará si sigue abierta */ }
+    return r.ok;
+  } catch (_) { return false; /* sin conexión: la app avisará si sigue abierta */ }
+}
+
+// Prueba desde Ajustes: aviso dentro de unos segundos para comprobarlo con el móvil bloqueado.
+export async function testPush(seconds = 8) {
+  const sub = await ensurePush(true);
+  if (!sub) return 'sin-permiso';
+  try { await (await caches.open(STATE_CACHE)).put('rest-next', new Response(JSON.stringify({ label: 'Prueba de aviso', at: 0 }))); } catch (_) { /* */ }
+  return (await post('/schedule', { endpoint: sub.endpoint, at: Date.now() + seconds * 1000 })) ? 'ok' : 'error';
 }
 
 export async function schedulePush(at, label) {

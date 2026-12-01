@@ -1,8 +1,8 @@
 import { EXERCISES, DAYS, DAY_NAMES, BLOCK_WEEKS, buildSteps, dayExercises } from './routine.js';
 import { db } from './db.js';
-import { schedulePush, cancelPush, ensurePush, pushStatus, clearRestNotifications, isStandalone } from './push.js';
+import { schedulePush, cancelPush, ensurePush, pushStatus, clearRestNotifications, isStandalone, testPush } from './push.js';
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.4.1';
 
 const $app = document.getElementById('app');
 const state = { view: 'home', sess: null, exIdx: 0, focus: null, histId: null, pickDay: false };
@@ -555,7 +555,7 @@ function pushBlock() {
   if (st === 'off') return '<p class="mute">Con la app abierta, al acabar el descanso suena y vibra. Los avisos con la pantalla bloqueada aún no están activados.</p>';
   if (st === 'install') return '<p class="mute">Para recibir avisos con la pantalla bloqueada, abre la app desde el icono de la pantalla de inicio.</p>';
   if (st === 'unsupported') return '<p class="mute">Este iPhone no admite avisos de apps web (hace falta iOS 16.4 o posterior).</p>';
-  if (st === 'granted') return '<p class="mute">Activados: al acabar cada descanso te llega una notificación aunque tengas el móvil bloqueado o estés en otra app (necesita internet).</p>';
+  if (st === 'granted') return '<p class="mute">Activados: al acabar cada descanso te llega una notificación aunque tengas el móvil bloqueado o estés en otra app (necesita internet).</p><button class="big-btn line" data-action="test-push"><span>Probar aviso</span>' + ARROW + '</button><p class="mute small">Pulsa y bloquea el móvil: en unos 8 segundos debe llegar el aviso.</p>';
   if (st === 'denied') return '<p class="mute">Los bloqueaste. Actívalos en Ajustes del iPhone → Notificaciones → Gym.</p>';
   return `<p class="mute">Recibe una notificación al acabar cada descanso aunque tengas el móvil bloqueado.</p>
     <button class="big-btn line" data-action="enable-push"><span>Activar avisos</span>${ARROW}</button>`;
@@ -830,6 +830,10 @@ document.addEventListener('click', async (ev) => {
     if (!confirm('El bloque empezará de nuevo en la semana 1 desde esta semana. Tus datos no se borran. ¿Seguro?')) return;
     cache.blockStart = dateId(mondayOf(new Date())); await db.set('blockStart', cache.blockStart); render();
   } else if (a === 'export') { await doExport(); }
+  else if (a === 'test-push') {
+    const r = await testPush(8).catch(() => 'error');
+    toast(r === 'ok' ? 'Bloquea el móvil: aviso en 8 s' : r === 'sin-permiso' ? 'Permiso de avisos no concedido' : 'No se pudo contactar con el servidor', 2500);
+  }
   else if (a === 'enable-push') {
     try { const s = await ensurePush(true); toast(s ? 'Avisos activados' : 'Permiso no concedido'); } catch (_) { toast('No se pudieron activar'); }
     render();

@@ -33,6 +33,7 @@ export default {
       const now = Date.now();
       if (!Number.isFinite(at) || at < now - 5000 || at > now + MAX_DELAY) return cors(env, new Response('bad time', { status: 400 }));
     }
+    console.log(url.pathname, host, body.at ? Math.round((body.at - Date.now()) / 1000) + ' s' : '');
     const stub = env.TIMER.get(env.TIMER.idFromName(body.endpoint));
     const r = await stub.fetch('https://do/' + url.pathname.slice(1), { method: 'POST', body: JSON.stringify(body) });
     return cors(env, new Response(await r.text(), { status: r.status }));
@@ -58,6 +59,7 @@ export class RestTimer {
     const endpoint = await this.state.storage.get('endpoint');
     if (!endpoint) return;
     const res = await sendPush(endpoint, this.env);
+    console.log('push', new URL(endpoint).hostname, res.status, res.status >= 300 ? await res.text() : '');
     if (res.status === 404 || res.status === 410) await this.state.storage.deleteAll();
   }
 }
