@@ -2,11 +2,11 @@ import { EXERCISES, DAYS, DAY_NAMES, BLOCK_WEEKS, buildSteps, dayExercises } fro
 import { db } from './db.js';
 import { schedulePush, cancelPush, ensurePush, pushStatus, clearRestNotifications, isStandalone, testPush } from './push.js';
 
-export const APP_VERSION = '1.4.1';
+export const APP_VERSION = '1.4.2';
 
 const $app = document.getElementById('app');
 const state = { view: 'home', sess: null, exIdx: 0, focus: null, histId: null, pickDay: false };
-const cache = { sessions: [], chatUrl: '', blockStart: null, notes: {}, lastBackup: null };
+const cache = { sessions: [], chatUrl: '', clockTimer: false, blockStart: null, notes: {}, lastBackup: null };
 
 /* ---------- utilidades ---------- */
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,6 +40,7 @@ function toast(msg, ms = 2200) {
 async function loadAll() {
   cache.sessions = await db.allSessions();
   cache.chatUrl = await db.get('chatUrl', '');
+  cache.clockTimer = await db.get('clockTimer', false);
   cache.blockStart = await db.get('blockStart', null);
   cache.notes = await db.get('notes', {});
   cache.lastBackup = await db.get('lastBackup', null);
@@ -190,6 +191,12 @@ function startTimer(seconds, next) {
   localStorage.setItem('timer', JSON.stringify({ end, total: seconds, next }));
   schedulePush(end, next);
   renderTimer();
+}
+// Temporizador del Reloj del iPhone mediante el atajo «Descanso Gym»: suena y vibra siempre,
+// también con el móvil bloqueado o en silencio (las notificaciones web no pueden vibrar en iOS).
+const SHORTCUT = 'Descanso Gym';
+function runClockTimer(seconds) {
+  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=text&text=${Math.round(seconds)}`;
 }
 function stopTimer() { if (getTimer()) cancelPush(); localStorage.removeItem('timer'); document.body.classList.remove('timer-mini'); renderTimer(); }
 function setTimerMini(on) { const t = getTimer(); if (!t) return; t.mini = on; localStorage.setItem('timer', JSON.stringify(t)); renderTimer(); }
@@ -581,6 +588,14 @@ function viewSettings() {
     </section>
 
     <section class="block">
+      <div class="lbl">Vibrar al acabar el descanso</div>
+      <p class="mute">iOS no deja vibrar a las notificaciones de apps web. Para que vibre y suene siempre, la app pone el temporizador del Reloj del iPhone al registrar cada serie (abre Atajos un instante y vuelves con «◀ Gym», arriba a la izquierda).</p>
+      <button class="big-btn line" data-action="toggle-clock"><span>Temporizador del Reloj: ${cache.clockTimer ? 'Activado' : 'Desactivado'}</span></button>
+      <p class="mute small">Prepáralo una vez: app Atajos → + → nombre <b>Descanso Gym</b> → Añadir acción → <b>Iniciar temporizador</b> → toca la duración, elige la variable <b>Entrada del atajo</b> y la unidad <b>segundos</b> → OK.</p>
+      <button class="txt-btn left" data-action="test-clock">Probar (temporizador de 10 s)</button>
+    </section>
+
+    <section class="block">
       <div class="lbl">Bloque</div>
       <p class="mute">${bs ? `Empezó la semana del ${h(bs.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }))}. Ahora: ${wk.deload ? 'semana de descarga' : `semana ${wk.pos} de ${BLOCK_WEEKS}`}.` : 'Empieza con tu primer entreno.'} La rutina queda fija ${BLOCK_WEEKS} semanas más una de descarga.</p>
       ${bs ? '<button class="txt-btn left" data-action="reset-block">Reiniciar el bloque desde esta semana</button>' : ''}
@@ -705,6 +720,7 @@ async function checkSet(i) {
   const nx = nextStep(sess);
   if (!nx) { stopTimer(); render(); toast('Todas las series hechas · pulsa Terminar', 3500); return; }
   const nextName = nx.ex === p.ex ? `${EXERCISES[nx.ex].name} · serie ${nx.set + 1}` : `${EXERCISES[nx.ex].name} · serie ${nx.set + 1}`;
+  if (cache.clockTimer && step?.rest) runClockTimer(step.rest);
   startTimer(step?.rest || 0, nextName);
   if (nx.ex !== p.ex) {
     state.exIdx = exs.findIndex((x) => x.ex === nx.ex);
@@ -834,6 +850,10 @@ document.addEventListener('click', async (ev) => {
     const r = await testPush(8).catch(() => 'error');
     toast(r === 'ok' ? 'Bloquea el móvil: aviso en 8 s' : r === 'sin-permiso' ? 'Permiso de avisos no concedido' : 'No se pudo contactar con el servidor', 2500);
   }
+  else if (a === 'toggle-clock') {
+    cache.clockTimer = !cache.clockTimer; await db.set('clockTimer', cache.clockTimer); render();
+  }
+  else if (a === 'test-clock') { runClockTimer(10); }
   else if (a === 'enable-push') {
     try { const s = await ensurePush(true); toast(s ? 'Avisos activados' : 'Permiso no concedido'); } catch (_) { toast('No se pudieron activar'); }
     render();
