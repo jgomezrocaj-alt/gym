@@ -228,7 +228,28 @@ b { font-weight: 700; }
 .tm-btns button:last-child { background: var(--sig); color: var(--sig-ink); outline: 0; }
 #timer.done { background: var(--sig); }
 #timer.done .tm-num { color: var(--sig-ink); }
-#timer.done .tm-bar, #timer.done .tm-next, #timer.done .tm-btns, #timer.done .lbl { visibility: hidden; }
+#timer.done .tm-bar, #timer.done .tm-next, #timer.done .tm-btns, #timer.done .lbl, #timer.done .tm-min { visibility: hidden; }
+.tm-top { display: flex; justify-content: space-between; align-items: center; }
+.tm-min { font-family: var(--cond); font-weight: 800; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--paper); padding: 10px 12px; outline: 1.5px solid var(--line); outline-offset: -1.5px; }
+
+/* Contador minimizado: barra discreta abajo, la app sigue usable */
+.tm-pill { display: none; }
+#timer.mini { inset: auto 0 0 0; background: none; animation: none; }
+#timer.mini .tm-in { display: none; }
+#timer.mini .tm-pill { pointer-events: auto; position: relative; display: grid; grid-template-columns: 1fr auto auto; align-items: center; width: calc(100% - 2 * var(--gx)); max-width: 580px; margin: 0 auto calc(var(--sab) + 10px); background: var(--ink2); outline: 1.5px solid var(--sig); outline-offset: -1.5px; box-shadow: 0 10px 30px rgba(0,0,0,.6); animation: up .3s cubic-bezier(.2,.8,.2,1); overflow: hidden; }
+.tm-open { display: flex; align-items: baseline; gap: 12px; padding: 10px 14px 12px; min-width: 0; }
+.tm-pnum { font-family: var(--cond); font-weight: 800; font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+.tm-pnext { font-family: var(--cond); font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-padd, .tm-pskip { font-family: var(--cond); font-weight: 800; font-size: 18px; padding: 0 14px; height: 100%; border-left: 1px solid var(--line); }
+.tm-pskip { color: var(--sig); }
+.tm-pbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--ink3); }
+.tm-pbar b { display: block; height: 100%; background: var(--sig); transform-origin: left; transform: scaleX(0); transition: transform .2s linear; }
+#timer.mini.last .tm-pnum { color: var(--sig); }
+#timer.mini.done .tm-pill { background: var(--sig); }
+#timer.mini.done .tm-pnum { color: var(--sig-ink); }
+body.timer-mini .end-space, body.timer-mini .cta-space { height: 150px; }
+body.timer-mini .cta-wrap { bottom: 72px; }
+body.timer-mini #toast { bottom: calc(var(--sab) + 90px); }
 
 /* ---------- resumen ---------- */
 .done-mega { font-size: clamp(90px, 30vw, 150px); margin-bottom: 6px; }

@@ -2,7 +2,7 @@ import { EXERCISES, DAYS, DAY_NAMES, BLOCK_WEEKS, buildSteps, dayExercises } fro
 import { db } from './db.js';
 import { schedulePush, cancelPush, ensurePush, pushStatus, clearRestNotifications, isStandalone } from './push.js';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 
 const $app = document.getElementById('app');
 const state = { view: 'home', sess: null, exIdx: 0, focus: null, histId: null, pickDay: false };
@@ -54,17 +54,22 @@ function weekInfo(d = new Date()) {
   return { started: true, week, pos, deload: pos === len };
 }
 
-function lastSetsFor(exId, beforeId) {
-  for (const s of cache.sessions) {
-    if (s.id >= beforeId) continue;
-    const arr = s.sets?.[exId];
-    if (arr && arr.some((x) => x.done)) return { sets: arr.filter((x) => x.done), sess: s };
-  }
-  return null;
+// Última vez que se hizo el ejercicio. Prefiere el mismo día de rutina (el lunes anterior para el lunes);
+// si no hay, la última vez en cualquier día.
+function lastSetsFor(exId, beforeId, dow = null) {
+  const find = (sameDow) => {
+    for (const s of cache.sessions) {
+      if (s.id >= beforeId || (sameDow && s.dow !== dow)) continue;
+      const arr = s.sets?.[exId];
+      if (arr && arr.some((x) => x.done)) return { sets: arr.filter((x) => x.done), sess: s };
+    }
+    return null;
+  };
+  return (dow != null && find(true)) || find(false);
 }
 
-function suggestion(exId, presc, beforeId) {
-  const last = lastSetsFor(exId, beforeId);
+function suggestion(exId, presc, beforeId, dow = null) {
+  const last = lastSetsFor(exId, beforeId, dow);
   if (!last || last.sess.deload) return null;
   const done = last.sets;
   if (done.length < (presc.fullSets ?? presc.sets)) return null;
@@ -92,8 +97,8 @@ async function newSession(dow) {
   const day = DAYS[dow];
   const sets = {};
   for (const p of dayExercises(day, wk.deload)) {
-    const last = lastSetsFor(p.ex, today);
-    const sug = wk.deload ? null : suggestion(p.ex, { ...p, fullSets: p.sets }, today);
+    const last = lastSetsFor(p.ex, today, dow);
+    const sug = wk.deload ? null : suggestion(p.ex, { ...p, fullSets: p.sets }, today, dow);
     sets[p.ex] = Array.from({ length: p.sets }, (_, i) => {
       const src = last ? last.sets[i] || last.sets[last.sets.length - 1] : null;
       return { kg: sug ? sug.kg : src?.kg ?? null, reps: sug ? p.reps[0] : src?.reps ?? null, done: false };
@@ -186,7 +191,8 @@ function startTimer(seconds, next) {
   schedulePush(end, next);
   renderTimer();
 }
-function stopTimer() { if (getTimer()) cancelPush(); localStorage.removeItem('timer'); renderTimer(); }
+function stopTimer() { if (getTimer()) cancelPush(); localStorage.removeItem('timer'); document.body.classList.remove('timer-mini'); renderTimer(); }
+function setTimerMini(on) { const t = getTimer(); if (!t) return; t.mini = on; localStorage.setItem('timer', JSON.stringify(t)); renderTimer(); }
 function renderTimer() {
   let el = document.getElementById('timer');
   const t = getTimer();
@@ -195,20 +201,31 @@ function renderTimer() {
     el = document.createElement('div');
     el.id = 'timer';
     el.innerHTML = `<div class="tm-in">
-      <div class="lbl">Descanso</div>
+      <div class="tm-top"><span class="lbl">Descanso</span><button class="tm-min" data-action="timer-mini">Seguir usando la app ↓</button></div>
       <div class="tm-num">0:00</div>
       <div class="tm-bar"><i></i></div>
       <div class="tm-next"><span class="lbl">Siguiente</span><b></b></div>
       <div class="tm-btns"><button data-action="timer-add">+15 s</button><button data-action="timer-skip">Saltar ${ARROW}</button></div>
+    </div>
+    <div class="tm-pill">
+      <button class="tm-open" data-action="timer-full" aria-label="Ver descanso a pantalla completa"><span class="tm-pnum">0:00</span><span class="tm-pnext"></span></button>
+      <button class="tm-padd" data-action="timer-add">+15</button>
+      <button class="tm-pskip" data-action="timer-skip" aria-label="Saltar descanso">✕</button>
+      <i class="tm-pbar"><b></b></i>
     </div>`;
     document.body.appendChild(el);
   }
+  el.classList.toggle('mini', !!t.mini);
+  document.body.classList.toggle('timer-mini', !!t.mini);
   el.querySelector('.tm-next b').textContent = t.next || '';
+  el.querySelector('.tm-pnext').textContent = t.next || '';
   const upd = () => {
     const cur = getTimer(); if (!cur) return;
     const left = Math.max(0, Math.ceil((cur.end - Date.now()) / 1000));
     el.querySelector('.tm-num').textContent = fmtClock(left);
+    el.querySelector('.tm-pnum').textContent = fmtClock(left);
     el.querySelector('.tm-bar i').style.transform = `scaleX(${1 - left / cur.total})`;
+    el.querySelector('.tm-pbar b').style.transform = `scaleX(${1 - left / cur.total})`;
     el.classList.toggle('last', left <= 5);
     if (cur.end - Date.now() < 1500 && !cur.local && document.visibilityState === 'visible') {
       cur.local = true; localStorage.setItem('timer', JSON.stringify(cur)); cancelPush();
@@ -219,7 +236,8 @@ function renderTimer() {
       beep();
       el.classList.add('done');
       el.querySelector('.tm-num').textContent = 'VAMOS';
-      setTimeout(() => el.remove(), 1600);
+      el.querySelector('.tm-pnum').textContent = 'VAMOS';
+      setTimeout(() => { el.remove(); document.body.classList.remove('timer-mini'); }, 1800);
     }
   };
   upd();
@@ -325,9 +343,9 @@ function viewWorkout() {
   const sets = sess.sets[p.ex];
   const fi = focusIndex(sets);
   const cur = sets[fi];
-  const last = lastSetsFor(p.ex, sess.id);
+  const last = lastSetsFor(p.ex, sess.id, sess.dow);
   const prev = last?.sets[fi] || last?.sets[last.sets.length - 1];
-  const sug = sess.deload ? null : suggestion(p.ex, { ...p, fullSets: prescFor(sess, p.ex).fullSets }, sess.id);
+  const sug = sess.deload ? null : suggestion(p.ex, { ...p, fullSets: prescFor(sess, p.ex).fullSets }, sess.id, sess.dow);
   const steps = stepsOf(sess);
   const nx = nextStep(sess);
   const doneCount = steps.filter((st) => sess.sets[st.ex][st.set].done).length;
@@ -596,7 +614,7 @@ function buildAskText(exId, question) {
   const p = prescFor(sess, exId);
   const e = EXERCISES[exId];
   const today = (sess.sets[exId] || []).map((s, i) => (s.done ? `serie ${i + 1}: ${fmtKg(s.kg)} kg × ${s.reps}` : null)).filter(Boolean);
-  const last = lastSetsFor(exId, sess.id);
+  const last = lastSetsFor(exId, sess.id, sess.dow);
   const r = p.partner ? p.pairRest[p.pos === 'A' ? 0 : 1] : p.rest;
   const restTxt = p.partner
     ? `en superserie con ${EXERCISES[p.partner].name}, ${r ? `${r} s al otro ejercicio` : 'sin pausa al otro ejercicio'}`
@@ -679,7 +697,8 @@ async function checkSet(i) {
   if (s.reps == null) { toast('Apunta las repeticiones'); return; }
   if (s.kg == null) s.kg = 0;
   s.done = true;
-  sess.sets[p.ex].forEach((x, j) => { if (j > i && !x.done && x.kg == null) x.kg = s.kg; });
+  // La siguiente serie aparece con lo que acabas de registrar, lista para retocar.
+  sess.sets[p.ex].forEach((x, j) => { if (j > i && !x.done) { x.kg = s.kg; x.reps = s.reps; } });
   await saveNow();
   state.focus = null;
   const step = stepsOf(sess).find((st) => st.ex === p.ex && st.set === i);
@@ -777,6 +796,8 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'finish') { await finish(); }
   else if (a === 'timer-add') { const t = getTimer(); if (t) { t.end += 15000; t.total += 15; t.local = false; localStorage.setItem('timer', JSON.stringify(t)); schedulePush(t.end, t.next); renderTimer(); } }
   else if (a === 'timer-skip') { stopTimer(); }
+  else if (a === 'timer-mini') { setTimerMini(true); }
+  else if (a === 'timer-full') { setTimerMini(false); }
   else if (a === 'ask' || a === 'ask-new') {
     const q = document.getElementById('askq').value.trim();
     if (!q) { toast('Escribe tu duda primero'); document.getElementById('askq').focus(); return; }

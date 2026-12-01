@@ -1,6 +1,6 @@
 // Service worker: guarda toda la app para usarla sin internet
 // y se actualiza sola cuando cambia VERSION.
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const CACHE = `gym-${VERSION}`;
 
 const ASSETS = [
@@ -67,6 +67,8 @@ self.addEventListener('push', (event) => {
       body: label ? `Siguiente: ${label}` : 'A por la siguiente serie',
       tag: 'rest',
       renotify: true,
+      silent: false,
+      vibrate: [300, 120, 300, 120, 400],
       icon: './icons/icon-192.png',
       badge: './icons/icon-192.png',
     });
