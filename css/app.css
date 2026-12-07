@@ -278,3 +278,14 @@ body.timer-mini #toast { bottom: calc(var(--sab) + 90px); }
 #toast { position: fixed; z-index: 60; left: 50%; bottom: calc(var(--sab) + 16px); transform: translate(-50%, 30px); opacity: 0; pointer-events: none; background: var(--paper); color: var(--ink); font-family: var(--cond); font-weight: 800; font-size: 16px; letter-spacing: .04em; text-transform: uppercase; padding: 10px 14px; width: max-content; max-width: calc(100% - 40px); text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.5); transition: transform .3s cubic-bezier(.2,.8,.2,1), opacity .2s; }
 #toast.show { transform: translate(-50%, 0); opacity: 1; }
 body[data-view="home"] #toast, body[data-view="summary"] #toast { bottom: calc(var(--sab) + 108px); }
+
+/* Variante del día y orden de series */
+.ex-title h1 .ex-var { display: block; margin-top: 6px; font-size: .5em; line-height: 1; color: var(--sig); letter-spacing: .01em; }
+.var-note { margin-top: 4px; font-family: var(--cond); font-weight: 700; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
+.day-var { display: block; margin-top: 12px; }
+.day-var span { display: block; font-family: var(--cond); font-weight: 700; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--mute); }
+.day-var input { width: 100%; margin-top: 6px; background: var(--ink2); color: var(--paper); border: 0; border-bottom: 1.5px solid var(--line); padding: 12px 14px; font: 16px/1.3 inherit; font-family: inherit; outline: none; border-radius: 0; }
+.day-var input:focus { border-color: var(--sig); }
+.focus.locked .stepper { opacity: .35; }
+.lock-txt { margin-top: 14px; text-align: center; font-family: var(--cond); font-weight: 700; font-size: 14px; letter-spacing: .12em; text-transform: uppercase; color: var(--mute); }
+.var-note.hide { display: none; }

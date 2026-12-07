@@ -2,7 +2,7 @@ import { EXERCISES, DAYS, DAY_NAMES, BLOCK_WEEKS, buildSteps, dayExercises } fro
 import { db } from './db.js';
 import { schedulePush, cancelPush, ensurePush, pushStatus, clearRestNotifications, isStandalone, testPush } from './push.js';
 
-export const APP_VERSION = '1.4.2';
+export const APP_VERSION = '1.4.3';
 
 const $app = document.getElementById('app');
 const state = { view: 'home', sess: null, exIdx: 0, focus: null, histId: null, pickDay: false };
@@ -69,6 +69,16 @@ function lastSetsFor(exId, beforeId, dow = null) {
   return (dow != null && find(true)) || find(false);
 }
 
+// Variante apuntada la última vez para el ejercicio (la que se ve en el nombre).
+function lastVariantFor(exId, beforeId) {
+  for (const s of cache.sessions) {
+    if (s.id >= beforeId) continue;
+    const v = s.variants?.[exId];
+    if (v) return v;
+  }
+  return '';
+}
+
 function suggestion(exId, presc, beforeId, dow = null) {
   const last = lastSetsFor(exId, beforeId, dow);
   if (!last || last.sess.deload) return null;
@@ -123,6 +133,9 @@ async function saveNow() {
 
 const stepsOf = (sess) => buildSteps(DAYS[sess.dow], sess.deload);
 const nextStep = (sess) => stepsOf(sess).find((st) => !sess.sets[st.ex]?.[st.set]?.done) || null;
+// Última serie marcada (la única que se puede desmarcar, para mantener el orden).
+const lastDoneStep = (sess) => { const d = stepsOf(sess).filter((st) => sess.sets[st.ex]?.[st.set]?.done); return d[d.length - 1] || null; };
+const isStep = (st, ex, i) => !!st && st.ex === ex && st.set === i;
 
 function streak() {
   const doneIds = new Set(cache.sessions.filter((s) => s.finishedAt).map((s) => s.id));
@@ -358,6 +371,12 @@ function viewWorkout() {
   const doneCount = steps.filter((st) => sess.sets[st.ex][st.set].done).length;
   const note = cache.notes[p.ex];
   const rest = p.partner ? p.pairRest[p.pos === 'A' ? 0 : 1] : p.rest;
+  const todayVar = sess.variants?.[p.ex] || '';
+  const prevVar = lastVariantFor(p.ex, sess.id);
+  const shownVar = todayVar || prevVar;
+  const isNext = isStep(nx, p.ex, fi);
+  const locked = !cur.done && !isNext;
+  const canUndo = cur.done && isStep(lastDoneStep(sess), p.ex, fi);
 
   const segs = steps.map((st) => {
     const d = sess.sets[st.ex][st.set].done;
@@ -368,7 +387,7 @@ function viewWorkout() {
   const rows = sets.map((s, i) => `<button class="row ${s.done ? 'done' : ''} ${i === fi ? 'f' : ''}" data-action="focus" data-i="${i}">
       <span class="ix">${pad(i + 1)}</span>
       <span class="v">${s.done ? `${fmtKg(s.kg)}<small>kg</small> × ${s.reps}` : (s.kg != null ? `${fmtKg(s.kg)}<small>kg</small>` : '—')}</span>
-      <span class="st">${s.done ? '✓' : i === fi ? 'Ahora' : ''}</span>
+      <span class="st">${s.done ? '✓' : isStep(nx, p.ex, i) ? 'Ahora' : ''}</span>
     </button>`).join('');
 
   const nextTxt = !nx ? 'Todas las series hechas' : nx.ex === p.ex ? `Sigue aquí · serie ${nx.set + 1}` : `Después: ${h(EXERCISES[nx.ex].name)}`;
@@ -391,7 +410,9 @@ function viewWorkout() {
     </section>
 
     <section class="ex-title">
-      <h1>${h(e.name)}</h1>
+      <h1>${h(e.name)}${shownVar ? ` <span class="ex-var">${h(shownVar)}</span>` : ''}</h1>
+      ${shownVar && !todayVar ? '<div class="var-note">Variante de la última vez</div>' : ''}
+      <label class="day-var"><span>Variante de hoy</span><input id="fvar" type="text" autocomplete="off" enterkeyhint="done" maxlength="60" value="${h(todayVar)}" placeholder="${h(prevVar ? `Última: ${prevVar}` : 'Ej.: sentado en máquina')}"></label>
       <div class="variant">${h(note || e.variant)}<button class="edit" data-action="edit-note">Editar</button></div>
       <div class="presc"><span><b>${p.sets}×${repsTxt(p.reps)}</b> reps</span><span>${rest ? `<b>${fmtRest(rest)}</b> ${p.partner ? 'al otro ejercicio' : 'descanso'}` : '<b>Sin pausa</b>'}</span></div>
     </section>
@@ -399,21 +420,23 @@ function viewWorkout() {
     ${sug ? `<div class="flag"><b>↑ Sube a ${fmtKg(sug.kg)} kg</b><span>La última vez hiciste ${p.reps[1]} reps en todas las series con ${fmtKg(sug.from)} kg</span></div>` : ''}
     ${sess.deload ? '<div class="flag mute"><b>Descarga</b><span>Mismo peso, te quedas a 3 reps del fallo</span></div>' : ''}
 
-    <section class="focus ${cur.done ? 'is-done' : ''}">
+    <section class="focus ${cur.done ? 'is-done' : ''} ${locked ? 'locked' : ''}">
       <div class="focus-h"><span>Serie <b>${fi + 1}</b>/${sets.length}</span><span class="prev">${prev ? `Anterior ${fmtKg(prev.kg)} × ${prev.reps}` : 'Primera vez'}</span></div>
       <div class="stepper">
-        <button data-action="step" data-field="kg" data-d="-1" ${cur.done ? 'disabled' : ''}>−</button>
-        <label><input id="fkg" inputmode="decimal" value="${h(fmtKg(cur.kg))}" placeholder="0" ${cur.done ? 'readonly' : ''}><span>${h(e.unit || 'kg')}</span></label>
-        <button data-action="step" data-field="kg" data-d="1" ${cur.done ? 'disabled' : ''}>+</button>
+        <button data-action="step" data-field="kg" data-d="-1" ${cur.done || locked ? 'disabled' : ''}>−</button>
+        <label><input id="fkg" inputmode="decimal" value="${h(fmtKg(cur.kg))}" placeholder="0" ${cur.done || locked ? 'readonly' : ''}><span>${h(e.unit || 'kg')}</span></label>
+        <button data-action="step" data-field="kg" data-d="1" ${cur.done || locked ? 'disabled' : ''}>+</button>
       </div>
       <div class="stepper">
-        <button data-action="step" data-field="reps" data-d="-1" ${cur.done ? 'disabled' : ''}>−</button>
-        <label><input id="freps" inputmode="numeric" value="${h(cur.reps ?? '')}" placeholder="${p.reps[0]}" ${cur.done ? 'readonly' : ''}><span>reps${e.unilateral ? ' · brazo débil' : ''}</span></label>
-        <button data-action="step" data-field="reps" data-d="1" ${cur.done ? 'disabled' : ''}>+</button>
+        <button data-action="step" data-field="reps" data-d="-1" ${cur.done || locked ? 'disabled' : ''}>−</button>
+        <label><input id="freps" inputmode="numeric" value="${h(cur.reps ?? '')}" placeholder="${p.reps[0]}" ${cur.done || locked ? 'readonly' : ''}><span>reps${e.unilateral ? ' · brazo débil' : ''}</span></label>
+        <button data-action="step" data-field="reps" data-d="1" ${cur.done || locked ? 'disabled' : ''}>+</button>
       </div>
       ${cur.done
-        ? `<button class="big-btn ghost" data-action="undo" data-i="${fi}">Desmarcar serie ${fi + 1}</button>`
-        : `<button class="big-btn" data-action="done" data-i="${fi}"><span>Serie hecha</span><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`}
+        ? (canUndo ? `<button class="big-btn ghost" data-action="undo" data-i="${fi}">Desmarcar serie ${fi + 1}</button>` : '<div class="lock-txt">Solo se puede desmarcar la última serie hecha</div>')
+        : locked
+          ? `<div class="lock-txt">Aún no toca esta serie</div><button class="big-btn line" data-action="go-next"><span>Ir a ${h(EXERCISES[nx.ex].name)} · serie ${nx.set + 1}</span>${ARROW}</button>`
+          : `<button class="big-btn" data-action="done" data-i="${fi}"><span>Serie hecha</span><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`}
       <div class="next-txt">${nextTxt}</div>
     </section>
 
@@ -550,7 +573,7 @@ function viewHistDetail() {
     ${Object.entries(s.sets).map(([ex, arr]) => {
       const done = arr.filter((x) => x.done);
       if (!done.length) return '';
-      return `<section class="block"><div class="lbl">${h(EXERCISES[ex].name)}</div>
+      return `<section class="block"><div class="lbl">${h(EXERCISES[ex].name)}${s.variants?.[ex] ? ` · ${h(s.variants[ex])}` : ''}</div>
         <div class="hx">${done.map((x, i) => `<span><i>${pad(i + 1)}</i>${fmtKg(x.kg)} × ${x.reps}</span>`).join('')}</div></section>`;
     }).join('')}
     <button class="txt-btn danger" data-action="del-session" data-id="${s.id}">Borrar este entreno</button>
@@ -637,7 +660,7 @@ function buildAskText(exId, question) {
   return [
     `[Ejercicio] ${e.name} · Día ${day.num} (${DAY_NAMES[sess.dow].toLowerCase()}, ${day.title.toLowerCase()}), ${sess.deload ? 'semana de descarga' : `semana ${sess.pos} de ${BLOCK_WEEKS}`}`,
     '',
-    `Variante exacta: ${cache.notes[exId] || e.variant}${e.unilateral ? ' (unilateral)' : ''}.`,
+    `Variante exacta: ${cache.notes[exId] || e.variant}${e.unilateral ? ' (unilateral)' : ''}.${sess.variants?.[exId] ? ` Hoy en concreto: ${sess.variants[exId]}.` : ''}`,
     `Ejecución y técnica que sigo: ${e.technique.join(' ')}`,
     `Prescripción: ${p.sets} × ${repsTxt(p.reps)} repeticiones, ${restTxt}. ${e.home ? 'Lo hago en casa.' : 'En el gimnasio.'}`,
     '',
@@ -709,6 +732,7 @@ async function checkSet(i) {
   const exs = curExs();
   const p = exs[state.exIdx];
   const s = sess.sets[p.ex][i];
+  if (s.done || !isStep(nextStep(sess), p.ex, i)) { toast('Aún no toca esta serie'); render(); return; }
   if (s.reps == null) { toast('Apunta las repeticiones'); return; }
   if (s.kg == null) s.kg = 0;
   s.done = true;
@@ -808,7 +832,17 @@ document.addEventListener('click', async (ev) => {
     document.getElementById('freps').value = s.reps ?? '';
     saveSoon();
   } else if (a === 'done') { await checkSet(Number(el.dataset.i)); }
-  else if (a === 'undo') { const sets = state.sess.sets[curEx().ex]; sets[Number(el.dataset.i)].done = false; state.focus = { ex: curEx().ex, i: Number(el.dataset.i) }; await saveNow(); render(); }
+  else if (a === 'go-next') {
+    const nx = nextStep(state.sess); if (!nx) return;
+    readFocus(); await saveNow();
+    state.exIdx = curExs().findIndex((x) => x.ex === nx.ex);
+    state.focus = { ex: nx.ex, i: nx.set };
+    render();
+    document.querySelector('.focus')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  else if (a === 'undo') {
+    if (!isStep(lastDoneStep(state.sess), curEx().ex, Number(el.dataset.i))) { toast('Solo se puede desmarcar la última serie hecha'); return; }
+    const sets = state.sess.sets[curEx().ex]; sets[Number(el.dataset.i)].done = false; state.focus = { ex: curEx().ex, i: Number(el.dataset.i) }; await saveNow(); render(); }
   else if (a === 'finish') { await finish(); }
   else if (a === 'timer-add') { const t = getTimer(); if (t) { t.end += 15000; t.total += 15; t.local = false; localStorage.setItem('timer', JSON.stringify(t)); schedulePush(t.end, t.next); renderTimer(); } }
   else if (a === 'timer-skip') { stopTimer(); }
@@ -865,11 +899,27 @@ document.addEventListener('click', async (ev) => {
   }
 });
 
-document.addEventListener('input', (ev) => { if (ev.target.id === 'fkg' || ev.target.id === 'freps') { readFocus(); saveSoon(); } });
+document.addEventListener('input', (ev) => {
+  if (ev.target.id === 'fkg' || ev.target.id === 'freps') { readFocus(); saveSoon(); }
+  else if (ev.target.id === 'fvar' && state.sess) {
+    const v = ev.target.value.trim();
+    state.sess.variants = state.sess.variants || {};
+    if (v) state.sess.variants[curEx().ex] = v; else delete state.sess.variants[curEx().ex];
+    // Actualiza el nombre sin redibujar (no perder el teclado)
+    const shown = v || lastVariantFor(curEx().ex, state.sess.id);
+    const h1 = document.querySelector('.ex-title h1');
+    let tag = h1?.querySelector('.ex-var');
+    if (h1 && shown && !tag) { tag = document.createElement('span'); tag.className = 'ex-var'; h1.append(' ', tag); }
+    if (tag) { if (shown) tag.textContent = shown; else tag.remove(); }
+    document.querySelector('.var-note')?.classList.toggle('hide', !!v);
+    saveSoon();
+  }
+});
+
 document.addEventListener('change', (ev) => { if (ev.target.id === 'importFile' && ev.target.files[0]) doImport(ev.target.files[0]); });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target.id === 'fkg') { ev.preventDefault(); document.getElementById('freps')?.focus(); }
-  else if (ev.key === 'Enter' && ev.target.id === 'freps') { ev.preventDefault(); ev.target.blur(); }
+  else if (ev.key === 'Enter' && (ev.target.id === 'freps' || ev.target.id === 'fvar')) { ev.preventDefault(); ev.target.blur(); }
 });
 document.addEventListener('visibilitychange', () => {
   hideToast();
